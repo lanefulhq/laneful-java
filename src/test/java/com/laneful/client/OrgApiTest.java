@@ -142,6 +142,29 @@ class OrgApiTest {
     }
 
     @Test
+    void readsValidationErrorMessage() {
+        respond(400, "{\"message\":\"request body has an error: doesn't match schema\"}");
+        ApiException e = assertThrows(ApiException.class, () -> client.createWorkspace("w"));
+        assertEquals(400, e.getStatusCode());
+        assertEquals("request body has an error: doesn't match schema", e.getErrorMessage());
+    }
+
+    @Test
+    void combinesLaneErrorCodeAndMessage() {
+        respond(400, "{\"error\":\"relay_auth_failed\",\"message\":\"SMTP authentication failed\"}");
+        ApiException e = assertThrows(ApiException.class, () -> client.getLane("l1"));
+        assertEquals("relay_auth_failed: SMTP authentication failed", e.getErrorMessage());
+    }
+
+    @Test
+    void notFoundWithErrorBodyIsApiError() {
+        respond(404, "{\"code\":404,\"error\":\"Workspace not found\"}");
+        ApiException e = assertThrows(ApiException.class, () -> client.deleteWorkspace(9));
+        assertEquals(404, e.getStatusCode());
+        assertEquals("Workspace not found", e.getErrorMessage());
+    }
+
+    @Test
     void defaultsToOrganizationHost() throws Exception {
         assertEquals("https://api.laneful.net", LanefulOrgClient.DEFAULT_BASE_URL);
         assertEquals(LanefulOrgClient.DEFAULT_BASE_URL, new LanefulOrgClient("token").getBaseUrl());

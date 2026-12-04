@@ -62,7 +62,7 @@ import java.util.Map;
  * Client for the organization API: workspaces, lanes, tracks, domains, unsubscribe groups,
  * webhooks, bounces and unsubscribes, API keys, usage and deliverability analytics.
  *
- * <p>It needs an api_only or full_access API key. A key scoped to one workspace can only call
+ * <p>It needs an api_only, read_only or full_access API key. A key scoped to one workspace can only call
  * that workspace's endpoints.
  */
 public class LanefulOrgClient extends BaseClient {
@@ -71,7 +71,7 @@ public class LanefulOrgClient extends BaseClient {
     public static final String DEFAULT_BASE_URL = "https://api.laneful.net";
 
     /**
-     * Creates an organization API client with an api_only or full_access API key.
+     * Creates an organization API client with an api_only, read_only or full_access API key.
      */
     public LanefulOrgClient(String authToken) throws ValidationException {
         this(authToken, DEFAULT_TIMEOUT);

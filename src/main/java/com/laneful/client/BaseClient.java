@@ -191,11 +191,14 @@ public abstract class BaseClient {
             throw new HttpException("Failed to read response body: " + e.getMessage(), statusCode, e);
         }
         
-        return switch (statusCode) {
-            case 404 -> throw new HttpException(
+        if (statusCode == 404 && apiErrorMessage(parseErrorBody(body)) == null) {
+            throw new HttpException(
                 "API endpoint not found (404). Check your base URL. Requested: " + response.request().url(),
                 statusCode
             );
+        }
+
+        return switch (statusCode) {
             case 200, 201, 202 -> parseAndReturnData(body, response.request().url());
             default -> handleErrorResponse(body, statusCode, response.request().url());
         };
@@ -231,7 +234,8 @@ public abstract class BaseClient {
             );
         }
         
-        String errorMessage = String.valueOf(data.getOrDefault("error", "Unknown API error"));
+        String apiMessage = apiErrorMessage(data);
+        String errorMessage = apiMessage == null ? "Unknown API error" : apiMessage;
         String details = data.get("details") == null ? "" : String.valueOf(data.get("details"));
         String fullError = errorMessage + (details.isEmpty() ? "" : " - " + details);
         
@@ -240,5 +244,32 @@ public abstract class BaseClient {
             statusCode,
             fullError
         );
+    }
+
+    private Map<String, Object> parseErrorBody(String body) {
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> parsed = objectMapper.readValue(body, Map.class);
+            return parsed;
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Reads the message of an error body. Most errors are {"error": "..."}; request-validation
+     * errors and unknown routes on the organization API are {"message": "..."}; a failed lane
+     * creation has both, an error code and a message.
+     */
+    static String apiErrorMessage(Map<String, Object> data) {
+        if (data == null) {
+            return null;
+        }
+        String error = data.get("error") instanceof String e && !e.isEmpty() ? e : null;
+        String message = data.get("message") instanceof String m && !m.isEmpty() ? m : null;
+        if (error != null && message != null && !error.equals(message)) {
+            return error + ": " + message;
+        }
+        return error != null ? error : message;
     }
 }
