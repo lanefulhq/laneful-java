@@ -32,6 +32,7 @@ class LanefulClientTest {
 
     private MockWebServer server;
     private LanefulClient client;
+    private LanefulOrgClient org;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -43,6 +44,7 @@ class LanefulClientTest {
             Duration.ofSeconds(5),
             new OkHttpClient()
         );
+        org = new LanefulOrgClient("test-token", Duration.ofSeconds(5), new OkHttpClient(), server.url("/").toString());
     }
 
     @AfterEach
@@ -73,7 +75,7 @@ class LanefulClientTest {
         assertEquals("/v1/email/send", request.getPath());
         assertTrue(request.getBody().readUtf8().contains("\"sandbox_mode\":true"));
         assertEquals("accepted", response.get("status"));
-        assertEquals("laneful-java/1.3.1", request.getHeader("User-Agent"));
+        assertEquals("laneful-java/2.0.0", request.getHeader("User-Agent"));
         assertEquals("application/json", request.getHeader("Content-Type"));
     }
 
@@ -96,7 +98,7 @@ class LanefulClientTest {
             .setBody("{\"unsubscribe_groups\":[{\"unsubscribe_group_id\":9,\"name\":\"Newsletters\",\"created_at\":1710000000}],\"next_cursor\":\"abc\"}")
             .setHeader("Content-Type", "application/json"));
 
-        var result = client.listUnsubscribeGroups(42, new ListUnsubscribeGroupsParams(null, 10, "news"));
+        var result = org.listUnsubscribeGroups(42, new ListUnsubscribeGroupsParams(null, 10, "news"));
         RecordedRequest request = server.takeRequest();
 
         assertEquals("/v1/workspaces/42/unsubscribe-groups?limit=10&search=news", request.getPath());
@@ -109,11 +111,11 @@ class LanefulClientTest {
         server.enqueue(json("{\"unsubscribe_group\":{\"unsubscribe_group_id\":9,\"name\":\"Newsletters\",\"created_at\":1710000000}}"));
         server.enqueue(json("{\"unsubscribe_group\":{\"unsubscribe_group_id\":9,\"name\":\"Promos\",\"created_at\":1710000000}}"));
 
-        var created = client.createUnsubscribeGroup(42, "Newsletters");
+        var created = org.createUnsubscribeGroup(42, "Newsletters");
         assertEquals(9, created.unsubscribeGroupId());
         assertEquals("POST", server.takeRequest().getMethod());
 
-        var updated = client.updateUnsubscribeGroup(42, 9, "Promos");
+        var updated = org.updateUnsubscribeGroup(42, 9, "Promos");
         assertEquals("Promos", updated.name());
         assertEquals("PATCH", server.takeRequest().getMethod());
     }
@@ -128,27 +130,27 @@ class LanefulClientTest {
         server.enqueue(json(domainJson));
         server.enqueue(json("{\"message\":\"deleted\"}"));
 
-        var list = client.listDomains(42, new ListDomainsParams(null, null, "example.com"));
+        var list = org.listDomains(42, new ListDomainsParams(null, null, "example.com"));
         assertEquals("example.com", list.domains().get(0).domain());
         assertTrue(server.takeRequest().getPath().contains("filter%5Bdomain%5D=example.com"));
 
-        Domain got = client.getDomain(42, "example.com");
+        Domain got = org.getDomain(42, "example.com");
         assertTrue(got.dmarcVerified());
         server.takeRequest();
 
-        Domain created = client.createDomain(42, new CreateDomainRequest("example.com", "track", "bounce"));
+        Domain created = org.createDomain(42, new CreateDomainRequest("example.com", "track", "bounce"));
         assertEquals("example.com", created.domain());
         server.takeRequest();
 
-        Domain updated = client.updateDomain(42, "example.com", new UpdateDomainRequest("track-1"));
+        Domain updated = org.updateDomain(42, "example.com", new UpdateDomainRequest("track-1"));
         assertEquals("track-1", updated.emailTrackId());
         server.takeRequest();
 
-        Domain verified = client.verifyDomain(42, "example.com");
+        Domain verified = org.verifyDomain(42, "example.com");
         assertTrue(verified.verified());
         server.takeRequest();
 
-        assertEquals("deleted", client.deleteDomain(42, "example.com").message());
+        assertEquals("deleted", org.deleteDomain(42, "example.com").message());
         assertEquals("DELETE", server.takeRequest().getMethod());
     }
 
@@ -158,7 +160,7 @@ class LanefulClientTest {
         server.enqueue(json("{\"spam_reports\":[{\"workspace_id\":1,\"domain\":\"example.com\",\"date\":\"2026-09-01\",\"spam_ratio\":0.01}]}"));
         server.enqueue(json("{\"snds_reports\":[{\"ip\":\"203.0.113.5\",\"date\":\"2026-09-01\",\"rcpt_commands\":1,\"data_commands\":1,\"message_recipients\":1,\"filter_result\":\"GREEN\",\"complaint_rate\":0,\"trap_hits\":0}]}"));
 
-        var radar = client.listDomainSpamRatioRadar(new ListDomainSpamRatioRadarParams(
+        var radar = org.listDomainSpamRatioRadar(new ListDomainSpamRatioRadarParams(
             List.of(1L, 2L), null, null, null, null, null
         ));
         RecordedRequest radarReq = server.takeRequest();
@@ -166,13 +168,13 @@ class LanefulClientTest {
         assertTrue(radarReq.getPath().contains("workspace_ids=2"));
         assertEquals("Gmail", radar.radar().get(0).esp());
 
-        var postmaster = client.listGooglePostmasterSpamReports(new ListGooglePostmasterSpamReportsParams(
+        var postmaster = org.listGooglePostmasterSpamReports(new ListGooglePostmasterSpamReportsParams(
             List.of(), null, null, null, null, null
         ));
         server.takeRequest();
         assertEquals("example.com", postmaster.spamReports().get(0).domain());
 
-        var snds = client.listSndsReports(new ListSndsReportsParams("203.0.113.5", null, null, null, null));
+        var snds = org.listSndsReports(new ListSndsReportsParams("203.0.113.5", null, null, null, null));
         RecordedRequest sndsReq = server.takeRequest();
         assertTrue(sndsReq.getPath().contains("/analytics/microsoft-snds/reports"));
         assertTrue(sndsReq.getPath().contains("ip=203.0.113.5"));

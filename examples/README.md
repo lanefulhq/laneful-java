@@ -230,7 +230,7 @@ All examples use environment variables for configuration. Here's the complete li
 | Variable | Description | Example |
 |----------|-------------|---------|
 | `LANEFUL_BASE_URL` | Your Laneful API endpoint | `https://your-endpoint.send.laneful.net` |
-| `LANEFUL_AUTH_TOKEN` | Your API authentication token | `priv-xxxxxxxxxxxxxxxx` |
+| `LANEFUL_AUTH_TOKEN` | `send_only` or `full_access` API key for sending | `priv-xxxxxxxxxxxxxxxx` |
 | `LANEFUL_FROM_EMAIL` | Email address to send from | `noreply@yourdomain.com` |
 | `LANEFUL_TO_EMAILS` | Comma-separated recipient emails | `test1@example.com,test2@example.com` |
 
@@ -241,6 +241,8 @@ All examples use environment variables for configuration. Here's the complete li
 | `LANEFUL_TEMPLATE_ID` | Template ID for template examples | `6` |
 | `LANEFUL_WEBHOOK_SECRET` | Webhook signature verification secret | `your-webhook-secret` |
 | `LANEFUL_WEBHOOK_URL` | Your webhook endpoint URL | `https://yourdomain.com/webhook` |
+| `LANEFUL_ORG_BASE_URL` | Organization API host | `https://api.laneful.net` |
+| `LANEFUL_ORG_AUTH_TOKEN` | `api_only` or `full_access` API key for the domain, unsubscribe-group and analytics examples | `priv-xxxxxxxxxxxxxxxx` |
 
 ## Troubleshooting
 
