@@ -222,6 +222,9 @@ Map<String, Object> response = client.sendEmail(
 // response.get("message_ids") is present when returnMessageIds is true
 ```
 
+Set `skipSuppressions` to send even to addresses on the workspace's bounce and unsubscribe suppression lists, for senders that keep their own suppression list. Sandbox mode skips validation of the emails and the API key, and returning message IDs needs exactly one recipient per email. A send that fails with HTTP 408 may already have been partly accepted: retry it with the same idempotency key.
+
+
 ### Duplicate send protection
 
 Pass an idempotency key (1 to 36 bytes) and reuse it when you retry a send, for example after a timeout. The client does not retry on its own.
@@ -544,6 +547,36 @@ var snds = client.listSndsReports(new ListSndsReportsParams("203.0.113.5", null,
 #### WebhookData
 - `boolean isBatch()` - Returns true if payload contains multiple events
 - `List<Map<String, Object>> getEvents()` - Returns list of parsed events, each with every field Laneful sent
+
+### Workspaces, lanes, tracks, webhooks, suppressions and API keys
+
+The client covers the whole Organization API. Lanes are sending paths (a dedicated IP or your own SMTP relay), tracks group lanes, and an API key sends through a track. Webhooks are limited to 5 per workspace; creating one returns its signing secret, and updating one replaces it whole, so a batch mode or transformation type you leave out resets to `false` and `laneful`. A new API key's secret is only returned when it is created. For a relay lane, TLS on means TLS from the start of the connection (implicit TLS, usually port 465); leave it off for STARTTLS (usually port 587).
+
+```java
+Workspace ws = client.createWorkspace("Marketing");
+
+CreateLaneResponse lane = client.createLane(CreateLaneRequest.relayLane(
+    "Relay", new CreateRelayLane("smtp.example.com", "user", "secret", 465, true)));
+TrackResponse track = client.createTrack(new CreateTrackRequest("Transactional", null, List.of(lane.laneId())));
+
+CreateWebhookResponse hook = client.createWebhook(ws.workspaceId(), new WebhookConfigRequest(
+    "https://example.com/hooks/laneful", List.of("bounce", "drop"), null, null));
+System.out.println(hook.signingSecret()); // verify payloads with it
+
+ApiKeyResponse key = client.createApiKey(ws.workspaceId(),
+    new ApiKeyRequest("Backend", track.track().trackId(), null));
+System.out.println(key.apiKey().key()); // only returned now
+
+client.deleteBounces(ws.workspaceId(), List.of("user@example.com"));
+client.deleteUnsubscribes(ws.workspaceId(), List.of("user@example.com"));
+
+EmailStats stats = client.getEmailStats(new TimeSeriesParams(List.of(), null, null, "day"));
+ListDomainFleetRadarResponse fleet = client.listDomainFleetRadar(null);
+QueueDepth depth = client.getQueueDepth(null);
+```
+
+Email stats count events on the UTC day they happened, so a day can show more deliveries than sends. The domain fleet radar ranks every sending domain by deliverability health (worst first), and queue depth (enterprise only) shows mail waiting for delivery per track and mailbox provider. `verifyDomain` now returns each required DNS record with its status (`verified`, `missing`, `invalid` or `multiple_records`); it fails with 429 when checks are rate limited and 503 when DNS lookups are unavailable, so retry those later.
+
 
 ## Exception Types
 
