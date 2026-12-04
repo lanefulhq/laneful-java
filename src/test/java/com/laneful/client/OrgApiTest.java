@@ -24,18 +24,18 @@ import static org.junit.jupiter.api.Assertions.*;
 class OrgApiTest {
 
     interface Call {
-        void run(LanefulClient c) throws Exception;
+        void run(LanefulOrgClient c) throws Exception;
     }
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private MockWebServer server;
-    private LanefulClient client;
+    private LanefulOrgClient client;
 
     @BeforeEach
     void setUp() throws Exception {
         server = new MockWebServer();
         server.start();
-        client = new LanefulClient(server.url("/").toString(), "token", Duration.ofSeconds(5), new OkHttpClient());
+        client = new LanefulOrgClient("token", Duration.ofSeconds(5), new OkHttpClient(), server.url("/").toString());
     }
 
     @AfterEach
@@ -142,9 +142,21 @@ class OrgApiTest {
     }
 
     @Test
+    void defaultsToOrganizationHost() throws Exception {
+        assertEquals("https://api.laneful.net", LanefulOrgClient.DEFAULT_BASE_URL);
+        assertEquals(LanefulOrgClient.DEFAULT_BASE_URL, new LanefulOrgClient("token").getBaseUrl());
+    }
+
+    @Test
+    void keepsSendingAndOrganizationMethodsApart() {
+        assertTrue(java.util.Arrays.stream(LanefulClient.class.getMethods()).noneMatch(m -> m.getName().equals("listDomains")));
+        assertTrue(java.util.Arrays.stream(LanefulOrgClient.class.getMethods()).noneMatch(m -> m.getName().equals("sendEmail")));
+    }
+
+    @Test
     void sendsSkipSuppressions() throws Exception {
         respond(200, "{\"status\":\"accepted\"}");
-        client.sendEmail(
+        new LanefulClient(server.url("/").toString(), "token").sendEmail(
             new Email.Builder().from(new Address("a@example.com")).to(new Address("b@example.com")).subject("s").textContent("t").build(),
             new MailSettings().withSkipSuppressions(true)
         );

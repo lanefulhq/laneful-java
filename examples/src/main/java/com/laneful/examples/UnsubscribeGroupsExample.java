@@ -1,6 +1,6 @@
 package com.laneful.examples;
 
-import com.laneful.client.LanefulClient;
+import com.laneful.client.LanefulOrgClient;
 import com.laneful.exceptions.ApiException;
 import com.laneful.exceptions.HttpException;
 import com.laneful.exceptions.ValidationException;
@@ -9,29 +9,29 @@ import com.laneful.models.UnsubscribeGroup;
 
 public class UnsubscribeGroupsExample {
     public static void main(String[] args) {
-        String baseUrl = firstEnv("LANEFUL_ORG_BASE_URL", "LANEFUL_BASE_URL", "https://api.laneful.net");
-        String authToken = System.getenv("LANEFUL_AUTH_TOKEN");
+        String baseUrl = envOr("LANEFUL_ORG_BASE_URL", LanefulOrgClient.DEFAULT_BASE_URL);
+        String authToken = System.getenv("LANEFUL_ORG_AUTH_TOKEN");
         long workspaceId = Long.parseLong(envOr("LANEFUL_WORKSPACE_ID", "1"));
 
         if (authToken == null) {
-            System.err.println("Missing LANEFUL_AUTH_TOKEN");
+            System.err.println("Missing LANEFUL_ORG_AUTH_TOKEN");
             System.exit(1);
         }
 
         try {
-            LanefulClient client = new LanefulClient(baseUrl, authToken);
+            LanefulOrgClient org = new LanefulOrgClient(authToken, java.time.Duration.ofSeconds(30), null, baseUrl);
 
-            UnsubscribeGroup created = client.createUnsubscribeGroup(workspaceId, "Newsletters");
+            UnsubscribeGroup created = org.createUnsubscribeGroup(workspaceId, "Newsletters");
             System.out.println("Created group " + created.unsubscribeGroupId() + ": " + created.name());
 
-            UnsubscribeGroup updated = client.updateUnsubscribeGroup(
+            UnsubscribeGroup updated = org.updateUnsubscribeGroup(
                 workspaceId,
                 created.unsubscribeGroupId(),
                 "Weekly Newsletters"
             );
             System.out.println("Updated name: " + updated.name());
 
-            var list = client.listUnsubscribeGroups(workspaceId, new ListUnsubscribeGroupsParams(null, 50, null));
+            var list = org.listUnsubscribeGroups(workspaceId, new ListUnsubscribeGroupsParams(null, 50, null));
             for (UnsubscribeGroup group : list.unsubscribeGroups()) {
                 System.out.println("- " + group.unsubscribeGroupId() + " " + group.name());
             }
@@ -45,12 +45,4 @@ public class UnsubscribeGroupsExample {
         return value == null || value.isEmpty() ? fallback : value;
     }
 
-    private static String firstEnv(String first, String second, String fallback) {
-        String value = System.getenv(first);
-        if (value != null && !value.isEmpty()) {
-            return value;
-        }
-        value = System.getenv(second);
-        return value == null || value.isEmpty() ? fallback : value;
-    }
 }
