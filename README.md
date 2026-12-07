@@ -17,7 +17,7 @@ Add the following dependency to your `pom.xml`:
 <dependency>
     <groupId>com.laneful</groupId>
     <artifactId>laneful-java</artifactId>
-    <version>1.3.1</version>
+    <version>2.0.0</version>
 </dependency>
 ```
 
@@ -28,6 +28,34 @@ git clone https://github.com/lanefulhq/laneful-java.git
 cd laneful-java
 mvn clean install
 ```
+
+## Two clients
+
+Laneful has two APIs on different hosts, and each takes its own kind of API key, so the SDK has two clients
+in `com.laneful.client`:
+
+| Client | Host | API key type | Use it for |
+| --- | --- | --- | --- |
+| `LanefulClient` | your account's sending host, e.g. `https://your-endpoint.send.laneful.net` | `send_only` or `full_access` | sending email |
+| `LanefulOrgClient` | `https://api.laneful.net` | `api_only`, `read_only` or `full_access` | workspaces, lanes, tracks, domains, unsubscribe groups, webhooks, suppressions, API keys, usage and analytics |
+
+Only a `full_access` key works with both. An organization API key scoped to one workspace can only call that
+workspace's endpoints; the organization-wide ones (workspaces, lanes, tracks, usage and analytics) need a key for
+the whole organization.
+
+A `read_only` key can call only the methods that read (GET), and can't read a webhook's signing
+secret; anything else is rejected with a 403.
+
+```java
+LanefulClient client = new LanefulClient(sendingBaseUrl, sendKey);
+LanefulOrgClient org = new LanefulOrgClient(orgKey); // https://api.laneful.net
+```
+
+### Upgrading from 1.x
+
+2.0 moves every organization method (domains, unsubscribe groups, analytics and the rest) from `LanefulClient` to
+`LanefulOrgClient`. Sending is unchanged. Replace `new LanefulClient("https://api.laneful.net", key)` with
+`new LanefulOrgClient(key)`.
 
 ## Quick Start
 
@@ -222,6 +250,9 @@ Map<String, Object> response = client.sendEmail(
 // response.get("message_ids") is present when returnMessageIds is true
 ```
 
+Set `skipSuppressions` to send even to addresses on the workspace's bounce and unsubscribe suppression lists, for senders that keep their own suppression list. Sandbox mode skips validation of the emails and the API key, and returning message IDs needs exactly one recipient per email. A send that fails with HTTP 408 may already have been partly accepted: retry it with the same idempotency key.
+
+
 ### Duplicate send protection
 
 Pass an idempotency key (1 to 36 bytes) and reuse it when you retry a send, for example after a timeout. The client does not retry on its own.
@@ -410,12 +441,21 @@ try {
 
 #### Methods
 
-Send host (`https://your-endpoint.send.laneful.net`):
-
 - `Map<String, Object> sendEmail(Email email)` / `sendEmail(Email email, MailSettings settings)`
 - `Map<String, Object> sendEmails(List<Email> emails)` / `sendEmails(List<Email> emails, MailSettings settings)`
 
-Organization API host (`https://api.laneful.net`):
+### LanefulOrgClient
+
+#### Constructors
+
+- `LanefulOrgClient(String authToken)` - Creates a client for `https://api.laneful.net` with the default timeout (30 seconds)
+- `LanefulOrgClient(String authToken, Duration timeout)` - Creates client with custom timeout
+- `LanefulOrgClient(String authToken, Duration timeout, OkHttpClient httpClient)` - Creates client with custom HTTP client
+- `LanefulOrgClient(String authToken, Duration timeout, OkHttpClient httpClient, String baseUrl)` - Points the client at another host, such as a test server
+
+#### Methods
+
+Everything in [Domain, unsubscribe groups, and analytics](#domain-unsubscribe-groups-and-analytics), including:
 
 - `ListUnsubscribeGroupsResponse listUnsubscribeGroups(long workspaceId, ListUnsubscribeGroupsParams params)`
 - `UnsubscribeGroup createUnsubscribeGroup(long workspaceId, String name)`
@@ -479,41 +519,39 @@ Organization API host (`https://api.laneful.net`):
 
 ## Domain, unsubscribe groups, and analytics
 
-These endpoints live on the organization API host. Point the client at it:
+These endpoints are on `LanefulOrgClient`, which calls the organization API host with an `api_only`, `read_only` or
+`full_access` key:
 
 ```java
-LanefulClient client = new LanefulClient(
-    "https://api.laneful.net",
-    "your-auth-token"
-);
+LanefulOrgClient org = new LanefulOrgClient("your-org-api-key");
 ```
 
 ### Unsubscribe groups
 
 ```java
-var groups = client.listUnsubscribeGroups(42, new ListUnsubscribeGroupsParams(null, 50, null));
-var created = client.createUnsubscribeGroup(42, "Newsletters");
-var updated = client.updateUnsubscribeGroup(42, created.unsubscribeGroupId(), "Weekly Newsletters");
+var groups = org.listUnsubscribeGroups(42, new ListUnsubscribeGroupsParams(null, 50, null));
+var created = org.createUnsubscribeGroup(42, "Newsletters");
+var updated = org.updateUnsubscribeGroup(42, created.unsubscribeGroupId(), "Weekly Newsletters");
 ```
 
 ### Domains
 
 ```java
-var list = client.listDomains(42, new ListDomainsParams(null, 50, null));
-Domain domain = client.createDomain(42, new CreateDomainRequest("mydomain.com", "tracking", "return-path"));
-domain = client.getDomain(42, "mydomain.com");
-domain = client.verifyDomain(42, "mydomain.com");
+var list = org.listDomains(42, new ListDomainsParams(null, 50, null));
+Domain domain = org.createDomain(42, new CreateDomainRequest("mydomain.com", "tracking", "return-path"));
+domain = org.getDomain(42, "mydomain.com");
+domain = org.verifyDomain(42, "mydomain.com");
 
 // Set the email track; pass "" to clear it, or omit emailTrackId to leave it unchanged
-domain = client.updateDomain(42, "mydomain.com", new UpdateDomainRequest("e59f0a35-05bc-4516-b585-c06f69c3e67e"));
+domain = org.updateDomain(42, "mydomain.com", new UpdateDomainRequest("e59f0a35-05bc-4516-b585-c06f69c3e67e"));
 
-client.deleteDomain(42, "mydomain.com");
+org.deleteDomain(42, "mydomain.com");
 ```
 
 ### Deliverability analytics
 
 ```java
-var radar = client.listDomainSpamRatioRadar(new ListDomainSpamRatioRadarParams(
+var radar = org.listDomainSpamRatioRadar(new ListDomainSpamRatioRadarParams(
     List.of(1L, 2L),
     "example.com",
     "2026-09-01",
@@ -522,11 +560,11 @@ var radar = client.listDomainSpamRatioRadar(new ListDomainSpamRatioRadarParams(
     null
 ));
 
-var postmaster = client.listGooglePostmasterSpamReports(
+var postmaster = org.listGooglePostmasterSpamReports(
     new ListGooglePostmasterSpamReportsParams(List.of(), "example.com", null, null, null, null)
 );
 
-var snds = client.listSndsReports(new ListSndsReportsParams("203.0.113.5", null, null, null, null));
+var snds = org.listSndsReports(new ListSndsReportsParams("203.0.113.5", null, null, null, null));
 ```
 
 ### WebhookVerifier
@@ -544,6 +582,36 @@ var snds = client.listSndsReports(new ListSndsReportsParams("203.0.113.5", null,
 #### WebhookData
 - `boolean isBatch()` - Returns true if payload contains multiple events
 - `List<Map<String, Object>> getEvents()` - Returns list of parsed events, each with every field Laneful sent
+
+### Workspaces, lanes, tracks, webhooks, suppressions and API keys
+
+`LanefulOrgClient` covers the whole Organization API. Lanes are sending paths (a dedicated IP or your own SMTP relay), tracks group lanes, and an API key sends through a track. Webhooks are limited to 5 per workspace; creating one returns its signing secret, and updating one replaces it whole, so a batch mode or transformation type you leave out resets to `false` and `laneful`. A new API key's secret is only returned when it is created. For a relay lane, TLS on means TLS from the start of the connection (implicit TLS, usually port 465); leave it off for STARTTLS (usually port 587).
+
+```java
+Workspace ws = org.createWorkspace("Marketing");
+
+CreateLaneResponse lane = org.createLane(CreateLaneRequest.relayLane(
+    "Relay", new CreateRelayLane("smtp.example.com", "user", "secret", 465, true)));
+TrackResponse track = org.createTrack(new CreateTrackRequest("Transactional", null, List.of(lane.laneId())));
+
+CreateWebhookResponse hook = org.createWebhook(ws.workspaceId(), new WebhookConfigRequest(
+    "https://example.com/hooks/laneful", List.of("bounce", "drop"), null, null));
+System.out.println(hook.signingSecret()); // verify payloads with it
+
+ApiKeyResponse key = org.createApiKey(ws.workspaceId(),
+    new ApiKeyRequest("Backend", track.track().trackId(), null));
+System.out.println(key.apiKey().key()); // only returned now
+
+org.deleteBounces(ws.workspaceId(), List.of("user@example.com"));
+org.deleteUnsubscribes(ws.workspaceId(), List.of("user@example.com"));
+
+EmailStats stats = org.getEmailStats(new TimeSeriesParams(List.of(), null, null, "day"));
+ListDomainFleetRadarResponse fleet = org.listDomainFleetRadar(null);
+QueueDepth depth = org.getQueueDepth(null);
+```
+
+Email stats count events on the UTC day they happened, so a day can show more deliveries than sends. The domain fleet radar ranks every sending domain by deliverability health (worst first), and queue depth (enterprise only) shows mail waiting for delivery per track and mailbox provider. `verifyDomain` now returns each required DNS record with its status (`verified`, `missing`, `invalid` or `multiple_records`); it fails with 429 when checks are rate limited and 503 when DNS lookups are unavailable, so retry those later.
+
 
 ## Exception Types
 

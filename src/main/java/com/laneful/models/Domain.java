@@ -2,9 +2,11 @@ package com.laneful.models;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.List;
 
 /**
- * A sending domain and its verification state.
+ * A sending domain and its verification state. {@code dnsRecords} lists the DNS records to publish,
+ * with whether each passed the last verification.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record Domain(
@@ -18,6 +20,12 @@ public record Domain(
     @JsonProperty("dkim2_verified") boolean dkim2Verified,
     @JsonProperty("dmarc_verified") boolean dmarcVerified,
     @JsonProperty("require_tls") boolean requireTls,
-    @JsonProperty("email_track_id") String emailTrackId
+    @JsonProperty("email_track_id") String emailTrackId,
+    @JsonProperty("dns_records") List<DnsRecord> dnsRecords
 ) {
+    public Domain {
+        if (dnsRecords == null) {
+            dnsRecords = List.of();
+        }
+    }
 }
